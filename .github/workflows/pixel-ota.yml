@@ -99,6 +99,10 @@ jobs:
               f"<b>Дата сборки:</b> {date}",
               f"<b>Патч безопасности:</b> {esc(file.get('os_patch_level', 'N/A'))}",
               f"<b>Размер:</b> {size / 1024**3:.2f} GiB",
+              "",
+              "<b>👨‍💻 Мейнтейнер:</b> "
+              '<a href="https://t.me/dkpost3">@dkpost3</a>' | '<a href="https://github.com/dkpost3">GitHub</a>',
+              '<a href="https://boosty.to/dkpost3">☕ Поддержать на Boosty</a>'
           ]
 
           if selected:
@@ -132,10 +136,6 @@ jobs:
               "",
               "<b>SHA256:</b>",
               f"<code>{esc(sha)}</code>",
-              "",
-              "<b>👨‍💻 Мейнтейнер:</b> "
-              '<a href="https://github.com/dkpost3">@dkpost3</a>',
-              '<a href="https://boosty.to/dkpost3">☕ Поддержать на Boosty</a>'
           ])
 
           notes = os.environ.get("NOTES", "").strip()
