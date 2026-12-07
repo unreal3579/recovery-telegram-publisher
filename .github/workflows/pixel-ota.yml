@@ -5,7 +5,7 @@ on:
   schedule:
     - cron: '5 * * * *'
       timezone: 'Europe/Moscow'
-      
+
   workflow_dispatch:
     inputs:
       notes:
@@ -15,21 +15,88 @@ on:
         default: ''
 
 permissions:
-  contents: read
+  contents: write
+
+# Не допускаем параллельную обработку одной сборки
+concurrency:
+  group: pixelos-ota-publisher
+  cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-24.04
 
     steps:
+      # Получаем репозиторий для чтения и сохранения SHA256
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      # Скачиваем OTA JSON
       - name: Download OTA JSON
         run: |
           curl -fsSL --retry 3 \
             "https://raw.githubusercontent.com/dkpost3/OTA/refs/heads/seventeen/builds/ziyi.json" \
             -o ota.json
 
+      # Проверяем, появилась ли новая сборка
+      - name: Check for new build
+        id: check
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          import re
 
+          with open("ota.json", encoding="utf-8") as f:
+              builds = json.load(f)
+
+          if not isinstance(builds, list) or not builds:
+              raise SystemExit("OTA JSON contains no builds")
+
+          build = max(builds, key=lambda x: int(x["datetime"]))
+
+          if not build.get("files"):
+              raise SystemExit("Build contains no files")
+
+          file = build["files"][0]
+          sha = str(file["sha256"]).strip().lower()
+
+          if not re.fullmatch(r"[0-9a-f]{64}", sha):
+              raise SystemExit("Invalid SHA256 in OTA JSON")
+
+          state_file = ".github/pixelos-last-build.sha256"
+
+          previous_sha = ""
+
+          if os.path.exists(state_file):
+              with open(state_file, encoding="utf-8") as f:
+                  previous_sha = f.read().strip().lower()
+
+          is_new = sha != previous_sha
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"publish={'true' if is_new else 'false'}\n")
+              f.write(f"sha={sha}\n")
+
+          print(f"Latest build: {file['filename']}")
+          print(f"Current SHA256: {sha}")
+
+          if is_new:
+              print("New build detected!")
+          else:
+              print("No new build. Skipping publication.")
+          PY
+
+      # Сообщаем в логах, если обновлений нет
+      - name: No new build
+        if: steps.check.outputs.publish != 'true'
+        run: echo "No new PixelOS build. Nothing to publish."
+
+      # Подготавливаем сообщение только для новой сборки
       - name: Prepare Telegram message
+        if: steps.check.outputs.publish == 'true'
         env:
           NOTES: ${{ inputs.notes }}
         run: |
@@ -41,7 +108,6 @@ jobs:
           import json
           import os
           import html
-          import re
           from datetime import datetime, timezone
 
           def esc(value):
@@ -50,9 +116,6 @@ jobs:
           # OTA information
           with open("ota.json", encoding="utf-8") as f:
               builds = json.load(f)
-
-          if not isinstance(builds, list) or not builds:
-              raise SystemExit("OTA JSON contains no builds")
 
           build = max(builds, key=lambda x: int(x["datetime"]))
           file = build["files"][0]
@@ -105,7 +168,9 @@ jobs:
               f"<b>Размер:</b> {size / 1024**3:.2f} GiB",
               "",
               "<b>👨‍💻 Мейнтейнер:</b> "
-              '<a href="https://t.me/dkpost3">@dkpost3</a>' ' | ' '<a href="https://github.com/dkpost3">GitHub</a>',
+              '<a href="https://t.me/dkpost3">@dkpost3</a>'
+              ' | '
+              '<a href="https://github.com/dkpost3">GitHub</a>',
               '<a href="https://boosty.to/dkpost3">☕ Поддержать на Boosty</a>'
           ]
 
@@ -155,7 +220,9 @@ jobs:
           print(f"Displayed entries: {len(selected)}")
           PY
 
+      # Отправляем сообщение
       - name: Publish to Telegram
+        if: steps.check.outputs.publish == 'true'
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
@@ -175,3 +242,28 @@ jobs:
               raise SystemExit(f"Telegram error: {result}")
           print("Telegram message published successfully!")
           '
+
+      # Сохраняем SHA256 только после успешной отправки
+      - name: Save published SHA256
+        if: steps.check.outputs.publish == 'true'
+        env:
+          BUILD_SHA: ${{ steps.check.outputs.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          mkdir -p .github
+
+          printf '%s\n' "$BUILD_SHA" > .github/pixelos-last-build.sha256
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add .github/pixelos-last-build.sha256
+
+          if git diff --cached --quiet; then
+            echo "SHA256 state is already up to date."
+            exit 0
+          fi
+
+          git commit -m "Update PixelOS OTA build state"
+
+          git push origin "HEAD:${DEFAULT_BRANCH}"
