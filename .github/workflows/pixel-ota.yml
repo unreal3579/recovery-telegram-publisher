@@ -87,7 +87,7 @@ jobs:
                           "text": line[2:].strip()
                       })
 
-          selected = entries[:4]
+          selected = entries[:3]
 
           # Build message
           message = [
