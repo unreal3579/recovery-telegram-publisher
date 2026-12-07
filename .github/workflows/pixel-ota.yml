@@ -86,22 +86,125 @@ jobs:
           print(f"SHA256: {sha}")
           PY
 
-      - name: Publish to Telegram
-        env:
-          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-        run: |
-          response=$(curl -sS --fail-with-body \
-            -X POST \
-            "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
-            --data-urlencode "chat_id=-1002021068792" \
-            --data-urlencode "message_thread_id=70538" \
-            --data-urlencode "parse_mode=HTML" \
-            --data-urlencode "text@message.txt")
 
-          echo "$response" | python3 -c '
-          import json, sys
-          result = json.load(sys.stdin)
-          if not result.get("ok"):
-              raise SystemExit(f"Telegram error: {result}")
-          print("Telegram message published successfully!")
-          '
+      - name: Prepare Telegram message
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: |
+          curl -fsSL --retry 3 \
+            "https://raw.githubusercontent.com/dkpost3/OTA/refs/heads/seventeen/changelogs/ziyi.md" \
+            -o changelog.md
+
+          python3 <<'PY'
+          import json
+          import os
+          import html
+          import re
+          from datetime import datetime, timezone
+
+          def esc(value):
+              return html.escape(str(value), quote=True)
+
+          # OTA information
+          with open("ota.json", encoding="utf-8") as f:
+              builds = json.load(f)
+
+          if not isinstance(builds, list) or not builds:
+              raise SystemExit("OTA JSON contains no builds")
+
+          build = max(builds, key=lambda x: int(x["datetime"]))
+          file = build["files"][0]
+
+          name = file["filename"]
+          url = file["url"]
+          sha = file["sha256"]
+          size = int(file["size"])
+
+          if not url.startswith("https://"):
+              raise SystemExit("Invalid download URL")
+
+          date = datetime.fromtimestamp(
+              int(build["datetime"]), timezone.utc
+          ).strftime("%d.%m.%Y %H:%M UTC")
+
+          # Parse changelog
+          entries = []
+          current_date = ""
+          current_component = ""
+
+          with open("changelog.md", encoding="utf-8") as f:
+              for line in f:
+                  line = line.strip()
+
+                  if line.startswith("# "):
+                      current_date = line[2:].strip()
+
+                  elif line.startswith("## "):
+                      current_component = line[3:].strip().strip("`")
+
+                  elif line.startswith("- "):
+                      entries.append({
+                          "date": current_date,
+                          "component": current_component,
+                          "text": line[2:].strip()
+                      })
+
+          selected = entries[:7]
+
+          # Build message
+          message = [
+              "<b>🚀 Новая сборка PixelOS!</b>",
+              "",
+              "<b>Устройство:</b> Xiaomi 13 Lite (ziyi)",
+              f"<b>Версия:</b> {esc(build['version'])}",
+              f"<b>Файл:</b> <code>{esc(name)}</code>",
+              f"<b>Дата сборки:</b> {date}",
+              f"<b>Патч безопасности:</b> {esc(file.get('os_patch_level', 'N/A'))}",
+              f"<b>Размер:</b> {size / 1024**3:.2f} GiB",
+          ]
+
+          if selected:
+              message.extend(["", "<b>📋 Что нового:</b>"])
+
+              previous_date = None
+
+              for entry in selected:
+                  if entry["date"] != previous_date:
+                      message.append(f"\n<b>{esc(entry['date'])}</b>")
+                      previous_date = entry["date"]
+
+                  component = esc(entry["component"])
+                  text = esc(entry["text"])
+
+                  message.append(f"• <code>{component}</code>: {text}")
+
+              remaining = len(entries) - len(selected)
+
+              if remaining > 0:
+                  message.append(f"\n<i>...и ещё {remaining} изменений</i>")
+
+          else:
+              message.extend(["", "<i>Список изменений пуст.</i>"])
+
+          message.extend([
+              "",
+              f'<a href="https://github.com/dkpost3/OTA/blob/seventeen/changelogs/ziyi.md">📖 Полный список изменений</a>',
+              "",
+              f'<a href="{esc(url)}">📥 Скачать прошивку</a>',
+              "",
+              "<b>SHA256:</b>",
+              f"<code>{esc(sha)}</code>"
+          ])
+
+          notes = os.environ.get("NOTES", "").strip()
+
+          if notes:
+              message.extend(["", "<b>Дополнительно:</b>", esc(notes)])
+
+          with open("message.txt", "w", encoding="utf-8") as f:
+              f.write("\n".join(message))
+
+          print(f"Prepared: {name}")
+          print(f"Changelog entries: {len(entries)}")
+          print(f"Displayed entries: {len(selected)}")
+          PY
