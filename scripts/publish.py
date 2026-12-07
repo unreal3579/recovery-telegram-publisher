@@ -67,7 +67,7 @@ def parse_body(body):
 def get_version(assets, release_name):
     for asset in assets:
         match = re.search(
-            r"\bR\d+(?:\.\d+)+(?:[-._][A-Za-z0-9]+)*",
+            r"\bR\d+(?:\.\d+)+",
             asset["name"],
             re.IGNORECASE
         )
@@ -76,7 +76,7 @@ def get_version(assets, release_name):
             return match.group(0)
 
     match = re.search(
-        r"\bR\d+(?:\.\d+)+(?:[-._][A-Za-z0-9]+)*",
+        r"\bR\d+(?:\.\d+)+",
         release_name,
         re.IGNORECASE
     )
