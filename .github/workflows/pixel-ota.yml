@@ -131,7 +131,11 @@ jobs:
               f'<a href="{esc(url)}">📥 Скачать прошивку</a>',
               "",
               "<b>SHA256:</b>",
-              f"<code>{esc(sha)}</code>"
+              f"<code>{esc(sha)}</code>",
+              "",
+              "<b>👨‍💻 Мейнтейнер:</b> "
+              '<a href="https://github.com/dkpost3">@dkpost3</a>',
+              '<a href="https://boosty.to/dkpost3">☕ Поддержать на Boosty</a>'
           ])
 
           notes = os.environ.get("NOTES", "").strip()
