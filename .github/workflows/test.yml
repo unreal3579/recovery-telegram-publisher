@@ -14,7 +14,7 @@ on:
         description: "Existing Release tag"
         required: true
         type: string
-        default: "47740259226"
+        default: "47794739854"
 
       project:
         description: "Recovery project"
@@ -27,11 +27,21 @@ on:
           - pbrp
           - shrp
 
+      destination:
+        description: "Telegram destination"
+        required: true
+        type: choice
+        default: test
+        options:
+          - test
+          - production
+
 permissions:
   contents: read
 
 jobs:
   test:
+    name: Publish Existing Release
     runs-on: ubuntu-latest
 
     steps:
@@ -43,14 +53,19 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Test publication
+      - name: Publish to Telegram
         env:
           SOURCE_REPOSITORY: ${{ inputs.repository }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           PROJECT: ${{ inputs.project }}
           SOURCE_REPO_TOKEN: ${{ secrets.GH_READ_TOKEN }}
+
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TEST_TELEGRAM_CHAT_ID }}
-          TELEGRAM_THREAD_ID: ${{ secrets.TEST_TELEGRAM_THREAD_ID }}
+
+          TELEGRAM_CHAT_ID: ${{ inputs.destination == 'production' && secrets.TELEGRAM_CHAT_ID || '' }}
+          TELEGRAM_THREAD_ID: ${{ inputs.destination == 'production' && secrets.TELEGRAM_THREAD_ID || '' }}
+
+          TEST_TELEGRAM_CHAT_ID: ${{ inputs.destination == 'test' && secrets.TEST_TELEGRAM_CHAT_ID || '' }}
+          TEST_TELEGRAM_THREAD_ID: ${{ inputs.destination == 'test' && secrets.TEST_TELEGRAM_THREAD_ID || '' }}
         run: |
           python scripts/publish.py
