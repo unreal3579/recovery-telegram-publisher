@@ -1,0 +1,56 @@
+
+name: Test Telegram Publisher
+
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: "Source repository (owner/repo)"
+        required: true
+        type: string
+        default: "unreal3579/device_xiaomi_ziyi_fox_16"
+
+      release_tag:
+        description: "Existing Release tag"
+        required: true
+        type: string
+        default: "47740259226"
+
+      project:
+        description: "Recovery project"
+        required: true
+        type: choice
+        options:
+          - orangefox
+          - twrp
+          - yarp
+          - pbrp
+          - shrp
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout publisher
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test publication
+        env:
+          SOURCE_REPOSITORY: ${{ inputs.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PROJECT: ${{ inputs.project }}
+          SOURCE_REPO_TOKEN: ${{ secrets.GH_READ_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TEST_TELEGRAM_CHAT_ID }}
+          TELEGRAM_THREAD_ID: ${{ secrets.TEST_TELEGRAM_THREAD_ID }}
+        run: |
+          python scripts/publish.py
