@@ -101,7 +101,7 @@ jobs:
               f"<b>Размер:</b> {size / 1024**3:.2f} GiB",
               "",
               "<b>👨‍💻 Мейнтейнер:</b> "
-              '<a href="https://t.me/dkpost3">@dkpost3</a>' | '<a href="https://github.com/dkpost3">GitHub</a>',
+              '<a href="https://t.me/dkpost3">@dkpost3</a>' '|' '<a href="https://github.com/dkpost3">GitHub</a>',
               '<a href="https://boosty.to/dkpost3">☕ Поддержать на Boosty</a>'
           ]
 
