@@ -87,7 +87,7 @@ jobs:
                           "text": line[2:].strip()
                       })
 
-          selected = entries[:7]
+          selected = entries[:4]
 
           # Build message
           message = [
@@ -157,6 +157,7 @@ jobs:
             --data-urlencode "chat_id=-1002021068792" \
             --data-urlencode "message_thread_id=70538" \
             --data-urlencode "parse_mode=HTML" \
+            --data-urlencode 'link_preview_options={"is_disabled":true}' \
             --data-urlencode "text@message.txt")
 
           echo "$response" | python3 -c '
