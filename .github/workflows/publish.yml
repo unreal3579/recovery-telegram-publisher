@@ -1,0 +1,72 @@
+
+name: Publish Recovery Release
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: "Recovery project: orangefox, twrp, yarp, pbrp or shrp"
+        required: true
+        type: string
+
+      release_tag:
+        description: "GitHub Release tag"
+        required: true
+        type: string
+
+      source_repository:
+        description: "Source repository (owner/repo). Defaults to caller repository."
+        required: false
+        type: string
+        default: ""
+
+      destination:
+        description: "Telegram destination: production or test"
+        required: false
+        type: string
+        default: "production"
+
+    secrets:
+      SOURCE_REPO_TOKEN:
+        required: false
+      TELEGRAM_BOT_TOKEN:
+        required: true
+      TELEGRAM_CHAT_ID:
+        required: false
+      TELEGRAM_THREAD_ID:
+        required: false
+      TEST_TELEGRAM_CHAT_ID:
+        required: false
+      TEST_TELEGRAM_THREAD_ID:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download publisher
+        run: |
+          git clone --depth 1 --branch main \
+            https://github.com/unreal3579/recovery-telegram-publisher.git \
+            "$RUNNER_TEMP/recovery-telegram-publisher"
+
+      - name: Publish to Telegram
+        env:
+          SOURCE_REPOSITORY: ${{ inputs.source_repository != '' && inputs.source_repository || github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PROJECT: ${{ inputs.project }}
+          SOURCE_REPO_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ inputs.destination == 'test' && secrets.TEST_TELEGRAM_CHAT_ID || secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_THREAD_ID: ${{ inputs.destination == 'test' && secrets.TEST_TELEGRAM_THREAD_ID || secrets.TELEGRAM_THREAD_ID }}
+        run: |
+          python "$RUNNER_TEMP/recovery-telegram-publisher/scripts/publish.py"
