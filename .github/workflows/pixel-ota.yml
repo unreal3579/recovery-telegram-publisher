@@ -1,0 +1,107 @@
+
+name: PixelOS OTA Publisher
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: 'Дополнительная информация (необязательно)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Download OTA JSON
+        run: |
+          curl -fsSL --retry 3 \
+            "https://raw.githubusercontent.com/dkpost3/OTA/refs/heads/seventeen/builds/ziyi.json" \
+            -o ota.json
+
+      - name: Prepare Telegram message
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          import html
+          from datetime import datetime, timezone
+
+          with open("ota.json", encoding="utf-8") as f:
+              builds = json.load(f)
+
+          if not isinstance(builds, list) or not builds:
+              raise SystemExit("OTA JSON contains no builds")
+
+          # Выбираем самую свежую сборку
+          build = max(builds, key=lambda x: int(x["datetime"]))
+          file = build["files"][0]
+
+          name = file["filename"]
+          url = file["url"]
+          sha = file["sha256"]
+          size = int(file["size"])
+
+          if not url.startswith("https://"):
+              raise SystemExit("Invalid download URL")
+
+          date = datetime.fromtimestamp(
+              int(build["datetime"]), timezone.utc
+          ).strftime("%d.%m.%Y %H:%M UTC")
+
+          def esc(value):
+              return html.escape(str(value), quote=True)
+
+          message = [
+              "<b>🚀 Новая сборка PixelOS!</b>",
+              "",
+              "<b>Устройство:</b> Xiaomi 13 Lite (ziyi)",
+              f"<b>Версия:</b> {esc(build['version'])}",
+              f"<b>Файл:</b> <code>{esc(name)}</code>",
+              f"<b>Дата сборки:</b> {date}",
+              f"<b>Патч безопасности:</b> {esc(file.get('os_patch_level', 'N/A'))}",
+              f"<b>Размер:</b> {size / 1024**3:.2f} GiB",
+              "",
+              f'<a href="{esc(url)}">📥 Скачать прошивку</a>',
+              "",
+              f"<b>SHA256:</b>",
+              f"<code>{esc(sha)}</code>"
+          ]
+
+          notes = os.environ.get("NOTES", "").strip()
+          if notes:
+              message.extend(["", "<b>Изменения:</b>", esc(notes)])
+
+          with open("message.txt", "w", encoding="utf-8") as f:
+              f.write("\n".join(message))
+
+          print(f"Prepared: {name}")
+          print(f"SHA256: {sha}")
+          PY
+
+      - name: Publish to Telegram
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          response=$(curl -sS --fail-with-body \
+            -X POST \
+            "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=-1002021068792" \
+            --data-urlencode "message_thread_id=70538" \
+            --data-urlencode "parse_mode=HTML" \
+            --data-urlencode "text@message.txt")
+
+          echo "$response" | python3 -c '
+          import json, sys
+          result = json.load(sys.stdin)
+          if not result.get("ok"):
+              raise SystemExit(f"Telegram error: {result}")
+          print("Telegram message published successfully!")
+          '
