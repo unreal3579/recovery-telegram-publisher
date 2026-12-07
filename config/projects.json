@@ -1,0 +1,23 @@
+
+{
+  "orangefox": {
+    "name": "OrangeFox Recovery",
+    "emoji": "🦊"
+  },
+  "twrp": {
+    "name": "TWRP Recovery",
+    "emoji": "🛠"
+  },
+  "yarp": {
+    "name": "YARP Recovery",
+    "emoji": "🔧"
+  },
+  "pbrp": {
+    "name": "PitchBlack Recovery",
+    "emoji": "🖤"
+  },
+  "shrp": {
+    "name": "SHRP Recovery",
+    "emoji": "🧡"
+  }
+}
