@@ -61,11 +61,7 @@ jobs:
           SOURCE_REPO_TOKEN: ${{ secrets.GH_READ_TOKEN }}
 
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-
-          TELEGRAM_CHAT_ID: ${{ inputs.destination == 'production' && secrets.TELEGRAM_CHAT_ID || '' }}
-          TELEGRAM_THREAD_ID: ${{ inputs.destination == 'production' && secrets.TELEGRAM_THREAD_ID || '' }}
-
-          TEST_TELEGRAM_CHAT_ID: ${{ inputs.destination == 'test' && secrets.TEST_TELEGRAM_CHAT_ID || '' }}
-          TEST_TELEGRAM_THREAD_ID: ${{ inputs.destination == 'test' && secrets.TEST_TELEGRAM_THREAD_ID || '' }}
+          TELEGRAM_CHAT_ID: ${{ inputs.destination == 'production' && secrets.TELEGRAM_CHAT_ID || secrets.TEST_TELEGRAM_CHAT_ID }}
+          TELEGRAM_THREAD_ID: ${{ inputs.destination == 'production' && secrets.TELEGRAM_THREAD_ID || secrets.TEST_TELEGRAM_THREAD_ID }}
         run: |
           python scripts/publish.py
