@@ -88,7 +88,7 @@ jobs:
 
       - name: Publish to Telegram
         env:
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
           response=$(curl -sS --fail-with-body \
             -X POST \
