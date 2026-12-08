@@ -336,7 +336,7 @@ jobs:
 
       # Сохраняем SHA256 и информацию о последней опубликованной сборке
       - name: Save published build
-                if: steps.check.outputs.publish == 'true' && steps.check.outputs.test_mode != 'true'
+        if: steps.check.outputs.publish == 'true' && steps.check.outputs.test_mode != 'true'
         env:
           BUILD_SHA: ${{ steps.check.outputs.sha }}
           BUILD_VERSION: ${{ steps.check.outputs.version }}
@@ -384,7 +384,7 @@ jobs:
 
       # Отправляем результат проверки обратно в Telegram
       - name: Notify Telegram about check result
-                if: always() && github.event_name == 'workflow_dispatch' && inputs.telegram_chat_id != '' && inputs.test_notification != true
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.telegram_chat_id != '' && inputs.test_notification != true
         continue-on-error: true
         env:
           CHAT_ID: ${{ inputs.telegram_chat_id }}
