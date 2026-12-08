@@ -436,7 +436,7 @@ jobs:
 
       # Отправляем результат проверки обратно в Telegram
       - name: Notify Telegram about check result
-                if: always() && github.event_name == 'workflow_dispatch' && inputs.telegram_chat_id != '' && inputs.test_notification != true
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.telegram_chat_id != '' && inputs.test_notification != true
         continue-on-error: true
         env:
           CHAT_ID: ${{ inputs.telegram_chat_id }}
