@@ -254,27 +254,108 @@ jobs:
           print("Telegram message published successfully!")
           '
 
-      # Сохраняем SHA256 только после успешной отправки
-      - name: Save published SHA256
+      # Сохраняем SHA256 и информацию о последней опубликованной сборке
+      - name: Save published build
         if: steps.check.outputs.publish == 'true'
         env:
           BUILD_SHA: ${{ steps.check.outputs.sha }}
+          BUILD_VERSION: ${{ steps.check.outputs.version }}
+          BUILD_FILENAME: ${{ steps.check.outputs.filename }}
+          BUILD_DATETIME: ${{ steps.check.outputs.datetime }}
+          BUILD_PATCH_LEVEL: ${{ steps.check.outputs.patch_level }}
+          BUILD_URL: ${{ steps.check.outputs.url }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           mkdir -p .github
 
           printf '%s\n' "$BUILD_SHA" > .github/pixelos-last-build.sha256
 
+          python3 <<'PY'
+          import json
+          import os
+
+          build = {
+              "version": os.environ["BUILD_VERSION"],
+              "filename": os.environ["BUILD_FILENAME"],
+              "datetime": os.environ["BUILD_DATETIME"],
+              "patch_level": os.environ["BUILD_PATCH_LEVEL"],
+              "url": os.environ["BUILD_URL"],
+              "sha256": os.environ["BUILD_SHA"]
+          }
+
+          with open(".github/pixelos-last-build.json", "w", encoding="utf-8") as f:
+              json.dump(build, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add .github/pixelos-last-build.sha256
+          git add .github/pixelos-last-build.json
 
           if git diff --cached --quiet; then
-            echo "SHA256 state is already up to date."
+            echo "Build state is already up to date."
             exit 0
           fi
 
           git commit -m "Update PixelOS OTA build state"
-
           git push origin "HEAD:${DEFAULT_BRANCH}"
+
+      # Отправляем результат проверки обратно в Telegram
+      - name: Notify Telegram about check result
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.telegram_chat_id != ''
+        continue-on-error: true
+        env:
+          CHAT_ID: ${{ inputs.telegram_chat_id }}
+          CALLBACK_SECRET: ${{ secrets.WORKER_CALLBACK_SECRET }}
+          JOB_STATUS: ${{ job.status }}
+          PUBLISH: ${{ steps.check.outputs.publish }}
+          BUILD_VERSION: ${{ steps.check.outputs.version }}
+          BUILD_FILENAME: ${{ steps.check.outputs.filename }}
+          BUILD_URL: ${{ steps.check.outputs.url }}
+          BUILD_SHA: ${{ steps.check.outputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          job_status = os.environ["JOB_STATUS"]
+          publish = os.environ["PUBLISH"]
+
+          if job_status != "success":
+              result = "error"
+          elif publish == "true":
+              result = "published"
+          else:
+              result = "no_update"
+
+          payload = {
+              "chat_id": os.environ["CHAT_ID"],
+              "result": result,
+              "version": os.environ["BUILD_VERSION"],
+              "filename": os.environ["BUILD_FILENAME"],
+              "url": os.environ["BUILD_URL"],
+              "sha256": os.environ["BUILD_SHA"],
+              "run_url": os.environ["RUN_URL"]
+          }
+
+          request = urllib.request.Request(
+              "https://ziyi-bot.unreal3579.workers.dev/callback",
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "X-Callback-Secret": os.environ["CALLBACK_SECRET"]
+              },
+              method="POST"
+          )
+
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  print(response.read().decode("utf-8"))
+          except Exception as error:
+              print(f"Callback failed: {error}")
+              raise
+          PY
