@@ -19,6 +19,12 @@ on:
         required: false
         type: string
 
+      test_notification:
+        description: 'Отправить тестовое уведомление в Telegram Bot Test'
+        required: false
+        type: boolean
+        default: false
+
 permissions:
   contents: write
 
@@ -48,6 +54,8 @@ jobs:
       # Проверяем, появилась ли новая сборка
       - name: Check for new build
         id: check
+        env:
+          TEST_NOTIFICATION: ${{ inputs.test_notification }}
         run: |
           python3 <<'PY'
           import json
@@ -79,10 +87,12 @@ jobs:
               with open(state_file, encoding="utf-8") as f:
                   previous_sha = f.read().strip().lower()
 
-          is_new = sha != previous_sha
+          test_mode = os.environ.get("TEST_NOTIFICATION", "").lower() == "true"
+          is_new = sha != previous_sha or test_mode
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"publish={'true' if is_new else 'false'}\n")
+              f.write(f"test_mode={'true' if test_mode else 'false'}\n")
               f.write(f"sha={sha}\n")
               f.write(f"version={build.get('version', '')}\n")
               f.write(f"filename={file.get('filename', '')}\n")
@@ -101,7 +111,7 @@ jobs:
 
       # Сообщаем в логах, если обновлений нет
       - name: No new build
-        if: steps.check.outputs.publish != 'true'
+        if: steps.check.outputs.publish != 'true' && steps.check.outputs.test_mode != 'true'
         run: echo "No new PixelOS build. Nothing to publish."
 
       - name: Restore published build metadata
@@ -167,7 +177,8 @@ jobs:
             git push
           fi
 
-      # Подготавливаем сообщение только для новой сборки
+
+      # Подготавливаем сообщение для новой сборки
       - name: Prepare Telegram message
         if: steps.check.outputs.publish == 'true'
         env:
@@ -205,6 +216,34 @@ jobs:
               int(build["datetime"]), timezone.utc
           ).strftime("%d.%m.%Y %H:%M UTC")
 
+          version = esc(build["version"])
+          patch = esc(file.get("os_patch_level", "N/A"))
+          filename = esc(name)
+          download_url = esc(url)
+
+          # Short caption for PixelOS logo photo
+          caption = [
+              "<b>🟣 PixelOS OTA Update</b>",
+              "",
+              "📱 <b>Устройство:</b> Xiaomi 13 Lite (ziyi)",
+              f"🏷️ <b>Версия:</b> {version}",
+              f"📅 <b>Дата сборки:</b> {date}",
+              f"🛡️ <b>Патч безопасности:</b> {patch}",
+              f"📦 <b>Файл:</b> <code>{filename}</code>",
+              "",
+              f'<a href="{download_url}">📥 Скачать прошивку</a>'
+          ]
+
+          caption_text = "\n".join(caption)
+
+          if len(caption_text) > 1024:
+              raise SystemExit(
+                  f"Photo caption is too long: {len(caption_text)} characters"
+              )
+
+          with open("caption.txt", "w", encoding="utf-8") as f:
+              f.write(caption_text)
+
           # Parse changelog
           entries = []
           current_date = ""
@@ -229,16 +268,11 @@ jobs:
 
           selected = entries[:3]
 
-          # Build message
+          # Detailed message
           message = [
-              "<b>🚀 Новая сборка PixelOS!</b>",
+              "<b>📋 Подробности сборки PixelOS</b>",
               "",
-              "<b>Устройство:</b> Xiaomi 13 Lite (ziyi)",
-              f"<b>Версия:</b> {esc(build['version'])}",
-              f"<b>Файл:</b> <code>{esc(name)}</code>",
-              f"<b>Дата сборки:</b> {date}",
-              f"<b>Патч безопасности:</b> {esc(file.get('os_patch_level', 'N/A'))}",
-              f"<b>Размер:</b> {size / 1024**3:.2f} GiB",
+              f"📦 <b>Размер:</b> {size / 1024**3:.2f} GiB",
               "",
               "<b>👨‍💻 Мейнтейнер:</b> "
               '<a href="https://t.me/dkpost3">@dkpost3</a>'
@@ -248,7 +282,7 @@ jobs:
           ]
 
           if selected:
-              message.extend(["", "<b>📋 Что нового:</b>"])
+              message.extend(["", "<b>📝 Что нового:</b>"])
 
               previous_date = None
 
@@ -274,52 +308,87 @@ jobs:
               "",
               f'<a href="https://github.com/dkpost3/OTA/blob/seventeen/changelogs/ziyi.md">📖 Полный список изменений</a>',
               "",
-              f'<a href="{esc(url)}">📥 Скачать прошивку</a>',
-              "",
-              "<b>SHA256:</b>",
+              "<b>🔐 SHA256:</b>",
               f"<code>{esc(sha)}</code>",
           ])
 
           notes = os.environ.get("NOTES", "").strip()
 
           if notes:
-              message.extend(["", "<b>Дополнительно:</b>", esc(notes)])
+              message.extend(["", "<b>ℹ️ Дополнительно:</b>", esc(notes)])
 
           with open("message.txt", "w", encoding="utf-8") as f:
               f.write("\n".join(message))
 
           print(f"Prepared: {name}")
+          print(f"Photo caption: {len(caption_text)} characters")
           print(f"Changelog entries: {len(entries)}")
           print(f"Displayed entries: {len(selected)}")
           PY
 
-      # Отправляем сообщение
+
+      # Отправляем логотип и подробности в Telegram
       - name: Publish to Telegram
         id: publish
         if: steps.check.outputs.publish == 'true'
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TEST_MODE: ${{ steps.check.outputs.test_mode }}
         run: |
-          response=$(curl -sS --fail-with-body \
+          if [ "$TEST_MODE" = "true" ]; then
+            TARGET_CHAT_ID="-1005865188533"
+            TARGET_THREAD_ID="2"
+            echo "Test mode: Telegram Bot Test"
+          else
+            TARGET_CHAT_ID="-1002021068792"
+            TARGET_THREAD_ID="70538"
+            echo "Production mode: Xiaomi 13 Lite Global"
+          fi
+
+          if [ ! -f assets/pixelos-logo.png ]; then
+            echo "PixelOS logo not found!"
+            exit 1
+          fi
+
+          # Send PixelOS logo with short caption
+          photo_response=$(curl -sS --fail-with-body \
+            -X POST \
+            "https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto" \
+            -F "chat_id=${TARGET_CHAT_ID}" \
+            -F "message_thread_id=${TARGET_THREAD_ID}" \
+            -F "photo=@assets/pixelos-logo.png" \
+            -F "parse_mode=HTML" \
+            -F "caption=<caption.txt")
+
+          echo "$photo_response" | python3 -c '
+          import json, sys
+          result = json.load(sys.stdin)
+          if not result.get("ok"):
+              raise SystemExit(f"Telegram photo error: {result}")
+          print("PixelOS logo published successfully!")
+          '
+
+          # Send detailed information
+          message_response=$(curl -sS --fail-with-body \
             -X POST \
             "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
-            --data-urlencode "chat_id=-1002021068792" \
-            --data-urlencode "message_thread_id=70538" \
+            --data-urlencode "chat_id=${TARGET_CHAT_ID}" \
+            --data-urlencode "message_thread_id=${TARGET_THREAD_ID}" \
             --data-urlencode "parse_mode=HTML" \
             --data-urlencode 'link_preview_options={"is_disabled":true}' \
             --data-urlencode "text@message.txt")
 
-          echo "$response" | python3 -c '
+          echo "$message_response" | python3 -c '
           import json, sys
           result = json.load(sys.stdin)
           if not result.get("ok"):
-              raise SystemExit(f"Telegram error: {result}")
-          print("Telegram message published successfully!")
+              raise SystemExit(f"Telegram message error: {result}")
+          print("Detailed Telegram message published successfully!")
           '
 
       # Сохраняем SHA256 и информацию о последней опубликованной сборке
       - name: Save published build
-        if: steps.check.outputs.publish == 'true'
+                if: steps.check.outputs.publish == 'true' && steps.check.outputs.test_mode != 'true'
         env:
           BUILD_SHA: ${{ steps.check.outputs.sha }}
           BUILD_VERSION: ${{ steps.check.outputs.version }}
@@ -367,7 +436,7 @@ jobs:
 
       # Отправляем результат проверки обратно в Telegram
       - name: Notify Telegram about check result
-        if: always() && github.event_name == 'workflow_dispatch' && inputs.telegram_chat_id != ''
+                if: always() && github.event_name == 'workflow_dispatch' && inputs.telegram_chat_id != '' && inputs.test_notification != true
         continue-on-error: true
         env:
           CHAT_ID: ${{ inputs.telegram_chat_id }}
