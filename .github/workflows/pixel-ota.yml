@@ -84,6 +84,11 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"publish={'true' if is_new else 'false'}\n")
               f.write(f"sha={sha}\n")
+              f.write(f"version={build.get('version', '')}\n")
+              f.write(f"filename={file.get('filename', '')}\n")
+              f.write(f"datetime={build.get('datetime', '')}\n")
+              f.write(f"patch_level={file.get('os_patch_level', '')}\n")
+              f.write(f"url={file.get('url', '')}\n")
 
           print(f"Latest build: {file['filename']}")
           print(f"Current SHA256: {sha}")
@@ -227,6 +232,7 @@ jobs:
 
       # Отправляем сообщение
       - name: Publish to Telegram
+        id: publish
         if: steps.check.outputs.publish == 'true'
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
