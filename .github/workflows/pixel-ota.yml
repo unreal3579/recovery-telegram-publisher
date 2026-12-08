@@ -355,6 +355,10 @@ jobs:
           try:
               with urllib.request.urlopen(request, timeout=20) as response:
                   print(response.read().decode("utf-8"))
+          except urllib.error.HTTPError as error:
+              print(f"Callback HTTP status: {error.code}")
+              print(f"Callback response: {error.read().decode('utf-8')}")
+              raise
           except Exception as error:
               print(f"Callback failed: {error}")
               raise
