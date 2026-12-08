@@ -347,7 +347,8 @@ jobs:
               data=json.dumps(payload).encode("utf-8"),
               headers={
                   "Content-Type": "application/json",
-                  "X-Callback-Secret": os.environ["CALLBACK_SECRET"]
+                  "X-Callback-Secret": os.environ["CALLBACK_SECRET"],
+                  "User-Agent": "Ziyi-OTA-Publisher/1.0"
               },
               method="POST"
           )
