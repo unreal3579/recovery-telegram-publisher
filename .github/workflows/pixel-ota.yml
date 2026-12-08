@@ -3,8 +3,8 @@ name: PixelOS OTA Publisher
 
 on:
   schedule:
-    - cron: '*/5 * * * *'
-#      timezone: 'Europe/Moscow'
+    - cron: '5 * * * *'
+      timezone: 'Europe/Moscow'
 
   workflow_dispatch:
     inputs:
