@@ -258,7 +258,7 @@ jobs:
           print(f"Caption length: {len(caption)}/1024")
           PY
 
-      # Отправляем фото + подпись + кнопки в Telegram
+# Отправляем пост
       - name: Publish to Telegram
         id: publish
         if: steps.check.outputs.publish == 'true' || steps.check.outputs.test_mode == 'true'
@@ -276,6 +276,8 @@ jobs:
             echo "Production mode: Xiaomi 13 Lite Global"
           fi
 
+          ls -la assets/ caption.txt reply_markup.json
+
           response=$(curl -sS --fail-with-body \
             -X POST \
             "https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto" \
@@ -283,8 +285,8 @@ jobs:
             -F "message_thread_id=${TARGET_THREAD_ID}" \
             -F "parse_mode=HTML" \
             -F "photo=@assets/pixelos_banner.jpg" \
-            -F "caption=$(<caption.txt)" \
-            -F "reply_markup=$(<reply_markup.json)")
+            -F "caption=<caption.txt" \
+            -F "reply_markup=<reply_markup.json")
 
           echo "$response" | python3 -c '
           import json, sys
