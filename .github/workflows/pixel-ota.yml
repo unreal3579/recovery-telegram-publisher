@@ -19,6 +19,12 @@ on:
         required: false
         type: string
 
+      telegram_thread_id:
+        description: 'Telegram forum topic ID'
+        required: false
+        type: string
+        default: ''
+        
       test_notification:
         description: 'Отправить тестовое уведомление в Telegram Bot Test'
         required: false
@@ -350,6 +356,7 @@ jobs:
         continue-on-error: true
         env:
           CHAT_ID: ${{ inputs.telegram_chat_id }}
+          THREAD_ID: ${{ inputs.telegram_thread_id }}
           CALLBACK_SECRET: ${{ secrets.WORKER_CALLBACK_SECRET }}
           JOB_STATUS: ${{ job.status }}
           PUBLISH: ${{ steps.check.outputs.publish }}
@@ -383,6 +390,10 @@ jobs:
               "sha256": os.environ["BUILD_SHA"],
               "run_url": os.environ["RUN_URL"]
           }
+
+          thread_id = os.environ.get("THREAD_ID", "").strip()
+          if thread_id:
+              payload["message_thread_id"] = int(thread_id)
 
           request = urllib.request.Request(
               "https://ziyi-bot.unreal3579.workers.dev/callback",
