@@ -104,6 +104,69 @@ jobs:
         if: steps.check.outputs.publish != 'true'
         run: echo "No new PixelOS build. Nothing to publish."
 
+      - name: Restore published build metadata
+        if: steps.check.outputs.publish == 'false'
+        env:
+          BUILD_SHA: ${{ steps.check.outputs.sha }}
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          import sys
+
+          state_file = ".github/pixelos-last-build.sha256"
+          metadata_file = ".github/pixelos-last-build.json"
+
+          if os.path.exists(metadata_file):
+              print("Metadata file already exists. Nothing to do.")
+              sys.exit(0)
+
+          if not os.path.exists(state_file):
+              print("SHA256 state file is missing.")
+              sys.exit(1)
+
+          with open(state_file) as f:
+              saved_sha = f.read().strip().lower()
+
+          if saved_sha != os.environ["BUILD_SHA"].strip().lower():
+              print("Current OTA SHA does not match the saved published SHA.")
+              sys.exit(1)
+
+          with open("ota.json") as f:
+              builds = json.load(f)
+
+          build = max(builds, key=lambda x: int(x["datetime"]))
+          file = build["files"][0]
+
+          metadata = {
+              "version": build.get("version", ""),
+              "filename": file.get("filename", ""),
+              "datetime": str(build.get("datetime", "")),
+              "patch_level": file.get("os_patch_level", ""),
+              "url": file.get("url", ""),
+              "sha256": str(file.get("sha256", "")).strip().lower()
+          }
+
+          if metadata["sha256"] != saved_sha:
+              print("OTA metadata SHA does not match saved SHA.")
+              sys.exit(1)
+
+          with open(metadata_file, "w") as f:
+              json.dump(metadata, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+
+          print("Published build metadata restored successfully.")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/pixelos-last-build.json
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Restore PixelOS last build metadata"
+            git push
+          fi
+
       # Подготавливаем сообщение только для новой сборки
       - name: Prepare Telegram message
         if: steps.check.outputs.publish == 'true'
