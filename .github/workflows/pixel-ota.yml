@@ -177,16 +177,12 @@ jobs:
             git push
           fi
 
-      # Подготавливаем сообщение для новой сборки
-      - name: Prepare Telegram message
-        if: steps.check.outputs.publish == 'true'
+      # Подготавливаем подпись к фото и inline-кнопки
+      - name: Prepare Telegram post
+        if: steps.check.outputs.publish == 'true' || steps.check.outputs.test_mode == 'true'
         env:
           NOTES: ${{ inputs.notes }}
         run: |
-          curl -fsSL --retry 3 \
-            "https://raw.githubusercontent.com/dkpost3/OTA/refs/heads/seventeen/changelogs/ziyi.md" \
-            -o changelog.md
-
           python3 <<'PY'
           import json
           import os
@@ -203,8 +199,8 @@ jobs:
           file = build["files"][0]
 
           name = file["filename"]
-          url = file["url"]
-          sha = file["sha256"]
+          url = str(file["url"]).strip()
+          sha = str(file["sha256"]).strip()
           size = int(file["size"])
 
           if not url.startswith("https://"):
@@ -214,31 +210,8 @@ jobs:
               int(build["datetime"]), timezone.utc
           ).strftime("%d.%m.%Y %H:%M UTC")
 
-          entries = []
-          current_date = ""
-          current_component = ""
-
-          with open("changelog.md", encoding="utf-8") as f:
-              for line in f:
-                  line = line.strip()
-
-                  if line.startswith("# "):
-                      current_date = line[2:].strip()
-
-                  elif line.startswith("## "):
-                      current_component = line[3:].strip().strip("`")
-
-                  elif line.startswith("- "):
-                      entries.append({
-                          "date": current_date,
-                          "component": current_component,
-                          "text": line[2:].strip()
-                      })
-
-          selected = entries[:3]
-
-          message = [
-              "<b>🟣 PixelOS OTA Update</b>",
+          lines = [
+              "<b>PixelOS OTA Update</b> · <code>ziyi</code>",
               "",
               "📱 <b>Устройство:</b> Xiaomi 13 Lite (ziyi)",
               f"🏷️ <b>Версия:</b> {esc(build['version'])}",
@@ -246,63 +219,49 @@ jobs:
               f"🛡️ <b>Патч безопасности:</b> {esc(file.get('os_patch_level', 'N/A'))}",
               f"📦 <b>Файл:</b> <code>{esc(name)}</code>",
               f"💾 <b>Размер:</b> {size / 1024**3:.2f} GiB",
-              "",
-              "👨‍💻 <b>Мейнтейнер:</b> "
-              '<a href="https://t.me/dkpost3">@dkpost3</a>'
-              ' | '
-              '<a href="https://github.com/dkpost3">GitHub</a>',
-              '<a href="https://boosty.to/dkpost3">☕ Поддержать на Boosty</a>'
-          ]
-
-          if selected:
-              message.extend(["", "<b>📋 Что нового:</b>"])
-
-              previous_date = None
-
-              for entry in selected:
-                  if entry["date"] != previous_date:
-                      message.append(f"\n<b>{esc(entry['date'])}</b>")
-                      previous_date = entry["date"]
-
-                  component = esc(entry["component"])
-                  text = esc(entry["text"])
-
-                  message.append(f"• <code>{component}</code>: {text}")
-
-              remaining = len(entries) - len(selected)
-
-              if remaining > 0:
-                  message.append(f"\n<i>...и ещё {remaining} изменений</i>")
-          else:
-              message.extend(["", "<i>Список изменений пуст.</i>"])
-
-          message.extend([
-              "",
-              '<a href="https://github.com/dkpost3/OTA/blob/seventeen/changelogs/ziyi.md">📖 Полный список изменений</a>',
-              "",
-              f'<a href="{esc(url)}">📥 Скачать прошивку</a>',
+              '👨‍💻 <b>Мейнтейнер:</b> <a href="https://t.me/dkpost3">@dkpost3</a>',
               "",
               "🔐 <b>SHA256:</b>",
               f"<code>{esc(sha)}</code>",
-          ])
+          ]
 
           notes = os.environ.get("NOTES", "").strip()
-
           if notes:
-              message.extend(["", "ℹ️ <b>Дополнительно:</b>", esc(notes)])
+              lines.extend(["", f"ℹ️ <b>Дополнительно:</b> {esc(notes)}"])
 
-          with open("message.txt", "w", encoding="utf-8") as f:
-              f.write("\n".join(message))
+          caption = "\n".join(lines)
+          if len(caption) > 1024:
+              raise SystemExit(f"Caption exceeds 1024 chars ({len(caption)})")
 
-          print(f"Prepared: {name}")
-          print(f"Changelog entries: {len(entries)}")
-          print(f"Displayed entries: {len(selected)}")
+          with open("caption.txt", "w", encoding="utf-8") as f:
+              f.write(caption)
+
+          reply_markup = {
+              "inline_keyboard": [
+                  [
+                      {"text": "📥 Скачать прошивку", "url": url},
+                      {
+                          "text": "📖 Changelog",
+                          "url": "https://github.com/dkpost3/OTA/blob/seventeen/changelogs/ziyi.md",
+                      },
+                  ],
+                  [
+                      {"text": "GitHub", "url": "https://github.com/dkpost3"},
+                      {"text": "☕ Boosty", "url": "https://boosty.to/dkpost3"},
+                  ],
+              ]
+          }
+
+          with open("reply_markup.json", "w", encoding="utf-8") as f:
+              json.dump(reply_markup, f, ensure_ascii=False)
+
+          print(f"Caption length: {len(caption)}/1024")
           PY
 
-      # Отправляем одно сообщение в Telegram
+      # Отправляем фото + подпись + кнопки в Telegram
       - name: Publish to Telegram
         id: publish
-        if: steps.check.outputs.publish == 'true'
+        if: steps.check.outputs.publish == 'true' || steps.check.outputs.test_mode == 'true'
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TEST_MODE: ${{ steps.check.outputs.test_mode }}
@@ -319,19 +278,20 @@ jobs:
 
           response=$(curl -sS --fail-with-body \
             -X POST \
-            "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
-            --data-urlencode "chat_id=${TARGET_CHAT_ID}" \
-            --data-urlencode "message_thread_id=${TARGET_THREAD_ID}" \
-            --data-urlencode "parse_mode=HTML" \
-            --data-urlencode 'link_preview_options={"is_disabled":true}' \
-            --data-urlencode "text@message.txt")
+            "https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto" \
+            -F "chat_id=${TARGET_CHAT_ID}" \
+            -F "message_thread_id=${TARGET_THREAD_ID}" \
+            -F "parse_mode=HTML" \
+            -F "photo=@assets/pixelos_banner.jpg" \
+            -F "caption=$(<caption.txt)" \
+            -F "reply_markup=$(<reply_markup.json)")
 
           echo "$response" | python3 -c '
           import json, sys
           result = json.load(sys.stdin)
           if not result.get("ok"):
               raise SystemExit(f"Telegram error: {result}")
-          print("Telegram message published successfully!")
+          print("Telegram photo post published successfully!")
           '
 
       # Сохраняем SHA256 и информацию о последней опубликованной сборке
