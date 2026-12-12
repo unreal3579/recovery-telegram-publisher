@@ -130,6 +130,7 @@ def main():
 
     device = body.get("device", "Unknown")
     manifest = body.get("manifest", "Unknown")
+    maintainer = body.get("maintainer", "Unknown")
 
     assets = release.get("assets", [])
 
@@ -154,12 +155,12 @@ def main():
     lines = [
         f"{project['emoji']} <b>{escape(project['name'])}</b>",
         "",
-        f"<b>Device:</b> {escape(device)}",
-        f"<b>Version:</b> {escape(version)}",
-        f"<b>Manifest:</b> {escape(manifest)}",
-        f"<b>Build date:</b> {escape(build_date)}",
+        f"📱 <b>Устройство:</b> {escape(device)}",
+        f"🌿 <b>Ветка:</b> {escape(manifest)}",
+        f"📅 <b>Дата сборки:</b> {escape(build_date)}",
+        f'👨‍💻 <b>Мейнтейнер:</b> <a href="https://t.me/unreal3579">@{escape(maintainer)}</a>',
         ""
-    ]
+]
 
     for asset in img_assets:
         lines.append(
