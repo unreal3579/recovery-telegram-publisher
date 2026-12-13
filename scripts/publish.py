@@ -130,7 +130,17 @@ def main():
 
     device = body.get("device", "Unknown")
     manifest = body.get("manifest", "Unknown")
-    maintainer = body.get("maintainer", "Unknown")
+
+    custom_maintainer = os.environ.get("MAINTAINER", "").strip()
+    release_maintainer = body.get("maintainer", "").strip()
+
+    maintainer = (
+        custom_maintainer
+        or release_maintainer
+        or "unknown"
+    )
+
+    maintainer = maintainer.lstrip("@")
 
     assets = release.get("assets", [])
 
