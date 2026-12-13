@@ -27,6 +27,12 @@ on:
           - pbrp
           - shrp
 
+      maintainer:
+        description: "Custom maintainer (e.g. @unreal3579). Leave empty to use Release metadata."
+        required: false
+        type: string
+        default: ""
+
       destination:
         description: "Telegram destination"
         required: true
@@ -55,6 +61,7 @@ jobs:
 
       - name: Publish to Telegram
         env:
+          MAINTAINER: ${{ inputs.maintainer }}
           SOURCE_REPOSITORY: ${{ inputs.repository }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           PROJECT: ${{ inputs.project }}
