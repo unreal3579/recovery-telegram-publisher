@@ -5,7 +5,7 @@ on:
   workflow_call:
     inputs:
       project:
-        description: "Recovery project: orangefox, twrp, yarp, pbrp or shrp"
+        description: "Recovery project: orangefox, twrp, yarp, pbrp, aera or shrp"
         required: true
         type: string
 
@@ -64,7 +64,7 @@ jobs:
           SOURCE_REPOSITORY: ${{ inputs.source_repository != '' && inputs.source_repository || github.repository }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           PROJECT: ${{ inputs.project }}
-          SOURCE_REPO_TOKEN: ${{ github.token }}
+          SOURCE_REPO_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN || github.token }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ inputs.destination == 'test' && secrets.TEST_TELEGRAM_CHAT_ID || secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_THREAD_ID: ${{ inputs.destination == 'test' && secrets.TEST_TELEGRAM_THREAD_ID || secrets.TELEGRAM_THREAD_ID }}

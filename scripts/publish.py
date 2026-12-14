@@ -3,7 +3,6 @@ import json
 import os
 import re
 import sys
-import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -35,11 +34,13 @@ def telegram_send(token, chat_id, thread_id, message):
 
     data = {
         "chat_id": chat_id,
-        "message_thread_id": thread_id,
         "text": message,
         "parse_mode": "HTML",
         "disable_web_page_preview": "true"
     }
+
+    if thread_id:
+        data["message_thread_id"] = thread_id
 
     encoded = urllib.parse.urlencode(data).encode("utf-8")
     request = urllib.request.Request(url, data=encoded)
@@ -103,7 +104,7 @@ def main():
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
     thread_id = os.environ.get("TELEGRAM_THREAD_ID", "")
 
-    if not all([repository, release_tag, project_id, bot_token, chat_id, thread_id]):
+    if not all([repository, release_tag, project_id, bot_token, chat_id]):
         raise RuntimeError("One or more required environment variables are missing")
 
     config_path = Path(__file__).resolve().parents[1] / "config" / "projects.json"
@@ -160,7 +161,10 @@ def main():
     version = get_version(assets, release.get("name") or release_tag)
     build_date = format_date(release.get("published_at"))
 
-    release_url = release["html_url"]
+    release_url = release.get("html_url")
+
+    if not release_url:
+        raise RuntimeError("GitHub Release URL is missing")
 
     lines = [
         f"{project['emoji']} <b>{escape(project['name'])}</b>",
@@ -170,18 +174,22 @@ def main():
         f"📅 <b>Дата сборки:</b> {escape(build_date)}",
         f'👨‍💻 <b>Мейнтейнер:</b> <a href="https://t.me/unreal3579">@{escape(maintainer)}</a>',
         ""
-]
+    ]
 
     for asset in img_assets:
+        filename = escape(asset["name"])
+        url = escape(asset["browser_download_url"], quote=True)
+
         lines.append(
-            f'📥 <a href="{escape(asset["browser_download_url"], quote=True)}">'
-            f'Download IMG</a>'
+            f'📥 <a href="{url}">{filename}</a>'
         )
 
     for asset in zip_assets:
+        filename = escape(asset["name"])
+        url = escape(asset["browser_download_url"], quote=True)
+
         lines.append(
-            f'📦 <a href="{escape(asset["browser_download_url"], quote=True)}">'
-            f'Download ZIP</a>'
+            f'📦 <a href="{url}">{filename}</a>'
         )
 
     lines.extend([
@@ -196,6 +204,8 @@ def main():
     print(f"Successfully published {repository}@{release_tag}")
     print(f"Device: {device}")
     print(f"Version: {version}")
+    print(f"IMG assets: {len(img_assets)}")
+    print(f"ZIP assets: {len(zip_assets)}")
 
 
 if __name__ == "__main__":
@@ -204,3 +214,4 @@ if __name__ == "__main__":
     except Exception as error:
         print(f"ERROR: {error}", file=sys.stderr)
         sys.exit(1)
+

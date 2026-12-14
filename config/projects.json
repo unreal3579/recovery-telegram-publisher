@@ -19,5 +19,9 @@
   "shrp": {
     "name": "SHRP Recovery",
     "emoji": "🧡"
+  },
+  "aera": {
+    "name": "AERA Recovery",
+    "emoji": "🛡️"
   }
 }
