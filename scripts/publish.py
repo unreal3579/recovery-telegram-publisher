@@ -1,8 +1,10 @@
 
+import time
 import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -17,6 +19,7 @@ API_HEADERS = {
 }
 
 
+
 def api_get(url, token):
     headers = dict(API_HEADERS)
 
@@ -25,11 +28,33 @@ def api_get(url, token):
 
     request = urllib.request.Request(url, headers=headers)
 
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.loads(response.read().decode("utf-8"))
+    for attempt in range(1, 5):
+        try:
+            print(
+                f"Fetching GitHub Release (attempt {attempt}/4)...",
+                flush=True
+            )
+
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return json.loads(response.read().decode("utf-8"))
+
+        except (urllib.error.URLError, TimeoutError, ConnectionResetError) as error:
+            if attempt == 4:
+                raise RuntimeError(
+                    f"GitHub API request failed after 4 attempts: {error}"
+                ) from error
+
+            delay = attempt * 5
+            print(
+                f"GitHub API connection error: {error}. "
+                f"Retrying in {delay} seconds...",
+                flush=True
+            )
+            time.sleep(delay)
 
 
 def telegram_send(token, chat_id, thread_id, message):
+    print("Sending message to Telegram...", flush=True)
     url = f"https://api.telegram.org/bot{token}/sendMessage"
 
     data = {
@@ -45,8 +70,14 @@ def telegram_send(token, chat_id, thread_id, message):
     encoded = urllib.parse.urlencode(data).encode("utf-8")
     request = urllib.request.Request(url, data=encoded)
 
-    with urllib.request.urlopen(request, timeout=30) as response:
-        result = json.loads(response.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            result = json.loads(response.read().decode("utf-8"))
+
+    except Exception as error:
+        raise RuntimeError(
+            f"Telegram sendMessage request failed: {error}"
+        ) from error
 
     if not result.get("ok"):
         raise RuntimeError(f"Telegram API error: {result}")
@@ -123,6 +154,11 @@ def main():
     )
 
     release = api_get(api_url, token)
+
+    print(
+        f"GitHub Release found: {release.get('name') or release_tag}",
+        flush=True
+    )
 
     if release.get("draft"):
         raise RuntimeError("Draft releases cannot be published")
